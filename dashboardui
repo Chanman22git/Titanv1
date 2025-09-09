@@ -1,0 +1,556 @@
+// package.json
+{
+  "name": "titan-finops-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "next": "^14.0.4",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
+    "recharts": "^2.8.0",
+    "date-fns": "^2.30.0",
+    "lucide-react": "^0.290.0",
+    "autoprefixer": "^10.4.16",
+    "postcss": "^8.4.32",
+    "tailwindcss": "^3.4.0"
+  },
+  "devDependencies": {
+    "eslint": "^8.55.0",
+    "eslint-config-next": "^14.0.4"
+  },
+  "engines": {
+    "node": ">=18.17.0"
+  }
+}
+
+// next.config.js
+/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: true,
+  swcMinify: true,
+  experimental: {
+    appDir: false
+  }
+}
+
+module.exports = nextConfig
+
+// tailwind.config.js
+/** @type {import('tailwindcss').Config} */
+module.exports = {
+  content: [
+    './pages/**/*.{js,ts,jsx,tsx,mdx}',
+    './components/**/*.{js,ts,jsx,tsx,mdx}',
+  ],
+  theme: {
+    extend: {},
+  },
+  plugins: [],
+}
+
+// postcss.config.js
+module.exports = {
+  plugins: {
+    tailwindcss: {},
+    autoprefixer: {},
+  },
+}
+
+// pages/_app.js
+import '../styles/globals.css'
+
+export default function App({ Component, pageProps }) {
+  return <Component {...pageProps} />
+}
+
+// pages/index.js
+import { useState, useMemo } from 'react'
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts'
+import { Calendar, Filter, TrendingUp, DollarSign } from 'lucide-react'
+
+// Mock data generator
+const generateMockData = (filters) => {
+  const services = ['EC2', 'S3', 'RDS', 'Lambda', 'CloudFront', 'EBS', 'VPC', 'Route53', 'CloudWatch', 'IAM']
+  
+  const data = []
+  const serviceBreakdown = {}
+  
+  // Generate time-series data based on groupBy
+  const startDate = new Date(filters.fromDate)
+  const endDate = new Date(filters.toDate)
+  const diffDays = Math.ceil((endDate - startDate) / (1000 * 60 * 60 * 24))
+  
+  let periods = []
+  if (filters.groupBy === 'day') {
+    for (let i = 0; i <= Math.min(diffDays, 30); i++) {
+      const date = new Date(startDate)
+      date.setDate(date.getDate() + i)
+      periods.push(date.toISOString().split('T')[0])
+    }
+  } else if (filters.groupBy === 'week') {
+    for (let i = 0; i <= Math.min(Math.ceil(diffDays / 7), 12); i++) {
+      periods.push(`Week ${i + 1}`)
+    }
+  } else {
+    for (let i = 0; i <= Math.min(Math.ceil(diffDays / 30), 12); i++) {
+      const date = new Date(startDate)
+      date.setMonth(date.getMonth() + i)
+      periods.push(date.toLocaleDateString('en-US', { month: 'short', year: 'numeric' }))
+    }
+  }
+  
+  periods.forEach(period => {
+    const cost = Math.random() * 10000 + 5000
+    data.push({
+      period,
+      cost: Math.round(cost * 100) / 100,
+      tenant: filters.tenant
+    })
+  })
+  
+  // Generate service breakdown
+  services.forEach(service => {
+    serviceBreakdown[service] = Math.random() * 8000 + 1000
+  })
+  
+  return { timeSeriesData: data, serviceBreakdown }
+}
+
+export default function Dashboard() {
+  const [filters, setFilters] = useState({
+    fromDate: '2024-01-01',
+    toDate: '2024-12-31',
+    groupBy: 'month',
+    tenant: 'AWS',
+    seal: '',
+    applicationName: '',
+    applicationOwner: '',
+    technologyLeaders: '',
+    areaProducts: '',
+    productLines: ''
+  })
+
+  const mockData = useMemo(() => generateMockData(filters), [filters])
+
+  const serviceBreakdownArray = Object.entries(mockData.serviceBreakdown)
+    .map(([service, cost]) => ({ service, cost: Math.round(cost * 100) / 100 }))
+    .sort((a, b) => b.cost - a.cost)
+
+  const totalCost = serviceBreakdownArray.reduce((sum, item) => sum + item.cost, 0)
+
+  const COLORS = ['#3b82f6', '#ef4444', '#10b981', '#f59e0b', '#8b5cf6', '#06b6d4', '#84cc16', '#f97316', '#ec4899', '#6366f1']
+
+  const handleFilterChange = (key, value) => {
+    setFilters(prev => ({ ...prev, [key]: value }))
+  }
+
+  return (
+    <div className="min-h-screen bg-gray-50 p-6">
+      <div className="max-w-7xl mx-auto">
+        {/* Header */}
+        <div className="mb-8">
+          <h1 className="text-4xl font-bold text-gray-900 mb-2">Titan FinOps Dashboard</h1>
+          <p className="text-gray-600">Cloud cost optimization and financial operations management</p>
+        </div>
+
+        {/* Filters Section */}
+        <div className="bg-white rounded-lg shadow-sm p-6 mb-6">
+          <div className="flex items-center mb-4">
+            <Filter className="h-5 w-5 text-gray-500 mr-2" />
+            <h2 className="text-lg font-semibold text-gray-900">Filters</h2>
+          </div>
+          
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            {/* Top Filters Row */}
+            <div className="lg:col-span-8">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">From Date</label>
+                  <input
+                    type="date"
+                    value={filters.fromDate}
+                    onChange={(e) => handleFilterChange('fromDate', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">To Date</label>
+                  <input
+                    type="date"
+                    value={filters.toDate}
+                    onChange={(e) => handleFilterChange('toDate', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Group By</label>
+                  <select
+                    value={filters.groupBy}
+                    onChange={(e) => handleFilterChange('groupBy', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    <option value="day">Day</option>
+                    <option value="week">Week</option>
+                    <option value="month">Month</option>
+                  </select>
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Tenant</label>
+                  <select
+                    value={filters.tenant}
+                    onChange={(e) => handleFilterChange('tenant', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  >
+                    <option value="AWS">AWS</option>
+                    <option value="Snowflake">Snowflake</option>
+                    <option value="Databricks">Databricks</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            {/* Right Side Filters */}
+            <div className="lg:col-span-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">SEAL</label>
+                  <input
+                    type="text"
+                    placeholder="6-digit number"
+                    maxLength="6"
+                    value={filters.seal}
+                    onChange={(e) => handleFilterChange('seal', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Application Name</label>
+                  <input
+                    type="text"
+                    value={filters.applicationName}
+                    onChange={(e) => handleFilterChange('applicationName', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Application Owner</label>
+                  <input
+                    type="text"
+                    value={filters.applicationOwner}
+                    onChange={(e) => handleFilterChange('applicationOwner', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Technology Leaders</label>
+                  <input
+                    type="text"
+                    value={filters.technologyLeaders}
+                    onChange={(e) => handleFilterChange('technologyLeaders', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Area Products</label>
+                  <input
+                    type="text"
+                    value={filters.areaProducts}
+                    onChange={(e) => handleFilterChange('areaProducts', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+                
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Product Lines</label>
+                  <input
+                    type="text"
+                    value={filters.productLines}
+                    onChange={(e) => handleFilterChange('productLines', e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Summary Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+          <div className="bg-white rounded-lg shadow-sm p-6">
+            <div className="flex items-center">
+              <div className="p-2 bg-blue-100 rounded-lg">
+                <DollarSign className="h-6 w-6 text-blue-600" />
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Total Cost</p>
+                <p className="text-2xl font-bold text-gray-900">${totalCost.toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          
+          <div className="bg-white rounded-lg shadow-sm p-6">
+            <div className="flex items-center">
+              <div className="p-2 bg-green-100 rounded-lg">
+                <TrendingUp className="h-6 w-6 text-green-600" />
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Avg Period Cost</p>
+                <p className="text-2xl font-bold text-gray-900">${Math.round(totalCost / mockData.timeSeriesData.length).toLocaleString()}</p>
+              </div>
+            </div>
+          </div>
+          
+          <div className="bg-white rounded-lg shadow-sm p-6">
+            <div className="flex items-center">
+              <div className="p-2 bg-purple-100 rounded-lg">
+                <Calendar className="h-6 w-6 text-purple-600" />
+              </div>
+              <div className="ml-4">
+                <p className="text-sm font-medium text-gray-600">Active Tenant</p>
+                <p className="text-2xl font-bold text-gray-900">{filters.tenant}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Main Dashboard Content */}
+        <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
+          {/* Left Side - Service Breakdown */}
+          <div className="lg:col-span-1">
+            <div className="bg-white rounded-lg shadow-sm p-6 h-full">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">Cost by Services</h3>
+              <div className="space-y-3">
+                {serviceBreakdownArray.slice(0, 8).map((item, index) => (
+                  <div key={item.service} className="flex justify-between items-center">
+                    <div className="flex items-center">
+                      <div 
+                        className="w-3 h-3 rounded-full mr-3"
+                        style={{ backgroundColor: COLORS[index % COLORS.length] }}
+                      ></div>
+                      <span className="text-sm font-medium text-gray-700">{item.service}</span>
+                    </div>
+                    <span className="text-sm font-bold text-gray-900">${Math.round(item.cost).toLocaleString()}</span>
+                  </div>
+                ))}
+              </div>
+              
+              <div className="mt-6">
+                <div className="w-full h-32">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={serviceBreakdownArray.slice(0, 6)}
+                        cx="50%"
+                        cy="50%"
+                        innerRadius={20}
+                        outerRadius={60}
+                        paddingAngle={2}
+                        dataKey="cost"
+                      >
+                        {serviceBreakdownArray.slice(0, 6).map((entry, index) => (
+                          <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip formatter={(value) => [`$${Math.round(value).toLocaleString()}`, 'Cost']} />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Center - Main Bar Chart */}
+          <div className="lg:col-span-3">
+            <div className="bg-white rounded-lg shadow-sm p-6">
+              <h3 className="text-lg font-semibold text-gray-900 mb-4">
+                Cost Trend - {filters.tenant} ({filters.groupBy}ly view)
+              </h3>
+              <div className="h-96">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={mockData.timeSeriesData} margin={{ top: 20, right: 30, left: 20, bottom: 80 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
+                    <XAxis 
+                      dataKey="period" 
+                      stroke="#64748b"
+                      fontSize={12}
+                      angle={-45}
+                      textAnchor="end"
+                      height={80}
+                      interval={0}
+                    />
+                    <YAxis 
+                      stroke="#64748b"
+                      fontSize={12}
+                      tickFormatter={(value) => `$${Math.round(value).toLocaleString()}`}
+                    />
+                    <Tooltip 
+                      formatter={(value) => [`$${Math.round(value).toLocaleString()}`, 'Cost']}
+                      labelStyle={{ color: '#374151' }}
+                      contentStyle={{ 
+                        backgroundColor: '#fff', 
+                        border: '1px solid #e5e7eb', 
+                        borderRadius: '8px',
+                        boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.1)'
+                      }}
+                    />
+                    <Bar 
+                      dataKey="cost" 
+                      fill="#3b82f6"
+                      radius={[4, 4, 0, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Footer */}
+        <div className="mt-8 text-center text-sm text-gray-500">
+          <p>Titan FinOps Dashboard v1.0 - Cloud Cost Management & Optimization</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+// styles/globals.css
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  box-sizing: border-box;
+  padding: 0;
+  margin: 0;
+}
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, Segoe UI, Roboto, Oxygen,
+    Ubuntu, Cantarell, Fira Sans, Droid Sans, Helvetica Neue, sans-serif;
+  background-color: #f8fafc;
+}
+
+// .gitignore
+# Dependencies
+/node_modules
+/.pnp
+.pnp.js
+
+# Testing
+/coverage
+
+# Next.js
+/.next/
+/out/
+
+# Production
+/build
+
+# Misc
+.DS_Store
+*.pem
+
+# Debug
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Local env files
+.env*.local
+
+# Vercel
+.vercel
+
+# TypeScript
+*.tsbuildinfo
+next-env.d.ts
+
+// README.md
+# Titan FinOps Dashboard
+
+A comprehensive financial operations dashboard for cloud cost management and optimization.
+
+## Quick Deploy to Vercel
+
+### Method 1: GitHub + Vercel (Recommended)
+1. Create a new GitHub repository
+2. Upload all these files to the repository
+3. Go to [vercel.com](https://vercel.com) and sign in
+4. Click "New Project" and import your GitHub repository
+5. Vercel will auto-detect Next.js and deploy with zero configuration
+
+### Method 2: Vercel CLI
+1. Install Vercel CLI: `npm i -g vercel`
+2. Run `vercel` in your project directory
+3. Follow the prompts
+
+## Local Development
+
+```bash
+npm install
+npm run dev
+```
+
+Open [http://localhost:3000](http://localhost:3000) to view the dashboard.
+
+## Project Structure
+
+```
+titan-finops-dashboard/
+├── pages/
+│   ├── _app.js              # App configuration
+│   └── index.js             # Main dashboard page
+├── styles/
+│   └── globals.css          # Global styles with Tailwind
+├── package.json             # Dependencies
+├── next.config.js           # Next.js configuration
+├── tailwind.config.js       # Tailwind CSS configuration
+├── postcss.config.js        # PostCSS configuration
+└── README.md               # This file
+```
+
+## Features
+
+- **Multi-tenant Support**: AWS, Snowflake, Databricks
+- **Flexible Time Filters**: Date range selection with day/week/month grouping
+- **Advanced Filtering**: SEAL numbers, application details, ownership tracking
+- **Visual Analytics**: Interactive bar charts and service cost breakdowns
+- **Real-time Updates**: Dynamic data visualization based on filter selections
+- **Responsive Design**: Works on desktop, tablet, and mobile devices
+
+## Troubleshooting
+
+If you get a 404 error:
+1. Make sure all files are in the correct directories
+2. Check that `package.json` has the correct dependencies
+3. Ensure `next.config.js` is properly configured
+4. Try running `npm run build` locally to check for build errors
+
+## Customization
+
+- Update the mock data generator in `pages/index.js`
+- Connect to your actual data APIs
+- Modify filters and chart configurations as needed
+- Customize the color scheme and branding
+
+## Technologies Used
+
+- Next.js 14 (Pages Router)
+- React 18
+- Tailwind CSS
+- Recharts for data visualization
+- Lucide React for icons
